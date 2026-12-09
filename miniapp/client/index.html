@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Obsidian 库索引与修复</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <header class="page-head">
+      <div>
+        <h1>Obsidian 库索引与修复</h1>
+        <p class="sub">扫描库内 Markdown，建立文件与表格索引，监测本地变更。修复先看差异，逐项批准后才写回。</p>
+      </div>
+      <button id="scan-btn" class="btn primary" type="button">重新扫描</button>
+    </header>
+
+    <main>
+      <section class="panel" aria-labelledby="config-title">
+        <h2 id="config-title">库与扫描范围</h2>
+        <form id="config-form" class="form" novalidate>
+          <label class="field">
+            <span>库路径</span>
+            <input id="vault-path" type="text" autocomplete="off" spellcheck="false" placeholder="例如 D:\CERULEON QUANTUM ASTRAL" />
+          </label>
+          <label class="field">
+            <span>扫描范围（相对目录，逗号分隔；留空表示全库）</span>
+            <input id="include" type="text" autocomplete="off" spellcheck="false" placeholder="例如 05-Planning（项目规划）, 13-R&D（研发与开发）" />
+          </label>
+          <label class="field">
+            <span>排除（目录或通配）</span>
+            <input id="exclude" type="text" autocomplete="off" spellcheck="false" placeholder="例如 14-AISkills, **/drafts/**" />
+          </label>
+          <div class="checks">
+            <label class="check"><input id="write-enabled" type="checkbox" /> 允许写回 Markdown（逐项批准）</label>
+            <label class="check"><input id="watch-enabled" type="checkbox" /> 运行时实时监测变更</label>
+          </div>
+          <div class="form-actions">
+            <button class="btn" type="submit">保存设置</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="github-title">
+        <h2 id="github-title">GitHub 连接</h2>
+        <div class="toolbar">
+          <p class="hint" id="github-status" role="status" aria-live="polite">尚未校验。点击右侧按钮向 GitHub 确认当前连接的账号，只读取账号信息，不写任何仓库。</p>
+          <button id="github-check-btn" class="btn" type="button">校验连接</button>
+        </div>
+      </section>
+
+      <p id="status" class="status" role="status" aria-live="polite">尚未扫描。</p>
+      <p id="alert" class="alert" role="alert" hidden></p>
+
+      <section class="kpis" aria-label="索引概况">
+        <div class="kpi"><span class="kpi-label">文件</span><span class="kpi-value" id="kpi-files">–</span></div>
+        <div class="kpi"><span class="kpi-label">表格</span><span class="kpi-value" id="kpi-tables">–</span></div>
+        <div class="kpi"><span class="kpi-label">链接</span><span class="kpi-value" id="kpi-links">–</span></div>
+        <div class="kpi"><span class="kpi-label">失效链接</span><span class="kpi-value" id="kpi-broken">–</span></div>
+        <div class="kpi"><span class="kpi-label">渲染异常</span><span class="kpi-value" id="kpi-anomalies">–</span></div>
+        <div class="kpi"><span class="kpi-label">待批准修复</span><span class="kpi-value" id="kpi-pending">–</span></div>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="视图">
+        <button role="tab" id="tab-files" aria-controls="panel-files" aria-selected="true" data-tab="files">文件索引</button>
+        <button role="tab" id="tab-tables" aria-controls="panel-tables" aria-selected="false" data-tab="tables">表格索引</button>
+        <button role="tab" id="tab-changes" aria-controls="panel-changes" aria-selected="false" data-tab="changes">变更</button>
+        <button role="tab" id="tab-issues" aria-controls="panel-issues" aria-selected="false" data-tab="issues">问题与修复</button>
+        <button role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false" data-tab="log">变更记录</button>
+      </nav>
+
+      <section id="panel-files" class="panel" role="tabpanel" aria-labelledby="tab-files">
+        <div class="toolbar">
+          <label class="field inline"><span>搜索</span><input id="files-q" type="search" placeholder="路径或标题" /></label>
+          <label class="field inline"><span>排序</span>
+            <select id="files-sort">
+              <option value="path">路径</option>
+              <option value="mtime">最近修改</option>
+              <option value="size">大小</option>
+            </select>
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead>
+              <tr><th scope="col">路径</th><th scope="col">标题</th><th scope="col" class="num">大小</th><th scope="col" class="num">链接</th><th scope="col" class="num">表格</th><th scope="col" class="num">问题</th><th scope="col">修改时间</th></tr>
+            </thead>
+            <tbody id="files-body"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="files-pager"></div>
+      </section>
+
+      <section id="panel-tables" class="panel" role="tabpanel" aria-labelledby="tab-tables" hidden>
+        <div class="toolbar">
+          <label class="field inline"><span>搜索</span><input id="tables-q" type="search" placeholder="路径或表头" /></label>
+          <label class="check"><input id="tables-only" type="checkbox" /> 只看有问题的表</label>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead>
+              <tr><th scope="col">文件</th><th scope="col" class="num">行</th><th scope="col" class="num">列</th><th scope="col" class="num">数据行</th><th scope="col">表头</th><th scope="col" class="num">问题</th></tr>
+            </thead>
+            <tbody id="tables-body"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="tables-pager"></div>
+      </section>
+
+      <section id="panel-changes" class="panel" role="tabpanel" aria-labelledby="tab-changes" hidden>
+        <div class="toolbar">
+          <p class="hint" id="changes-hint">与上次确认的基线相比的差异。</p>
+          <button id="ack-btn" class="btn" type="button">已知悉并更新基线</button>
+        </div>
+        <div id="changes-body"></div>
+      </section>
+
+      <section id="panel-issues" class="panel" role="tabpanel" aria-labelledby="tab-issues" hidden>
+        <div class="toolbar">
+          <label class="field inline"><span>搜索</span><input id="issues-q" type="search" placeholder="文件或说明" /></label>
+          <label class="field inline"><span>类型</span>
+            <select id="issues-type">
+              <option value="all">全部</option>
+              <option value="broken-link">失效链接</option>
+              <option value="table-pipe">表格管道</option>
+              <option value="table-columns">表格列数</option>
+              <option value="table-overflow">表格超宽</option>
+              <option value="encoding">疑似编码损坏</option>
+            </select>
+          </label>
+          <label class="field inline"><span>状态</span>
+            <select id="issues-status">
+              <option value="open">待处理</option>
+              <option value="fixable">可修复</option>
+              <option value="ignored">已忽略</option>
+              <option value="all">全部</option>
+            </select>
+          </label>
+        </div>
+        <div id="issues-body" class="issues"></div>
+        <div class="pager" id="issues-pager"></div>
+      </section>
+
+      <section id="panel-log" class="panel" role="tabpanel" aria-labelledby="tab-log" hidden>
+        <div class="toolbar">
+          <p class="hint">每次批准写回都会记录原始行、修复后行与备份文件。</p>
+          <button id="reset-btn" class="btn danger" type="button">清空记录</button>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead>
+              <tr><th scope="col">时间</th><th scope="col">位置</th><th scope="col">类型</th><th scope="col">修复</th><th scope="col">备份</th></tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="/assets/app.js"></script>
+  </body>
+</html>

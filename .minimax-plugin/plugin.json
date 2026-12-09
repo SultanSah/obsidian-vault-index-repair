@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "name": "obsidian-vault-index-repair",
+  "displayName": "Obsidian 库索引与修复",
+  "version": "1.0.0",
+  "description": "扫描 Obsidian 库内的 Markdown，生成可浏览的文件与表格索引，监测本地变更，列出新增、修改、失效链接与疑似渲染异常；修复先看差异，逐项批准后写回并保留变更记录。",
+  "author": "Sultan Sah",
+  "icon": "icon.png",
+  "category": "Other",
+  "exampleQueries": [
+    "打开 Obsidian 库索引与修复面板。"
+  ],
+  "apps": [],
+  "mcpServers": [],
+  "skills": []
+}
